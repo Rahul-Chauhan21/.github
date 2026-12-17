@@ -26,5 +26,5 @@ echo "wrote ${file#"$top"/}"
 
 if [ "$1" = "--scope" ]; then
   git config hooks.requireScope true
-  echo "set hooks.requireScope true for $(basename "$top")"
+  echo "set hooks.requireScope true for $(basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")")"
 fi
