@@ -9,6 +9,11 @@ set -e
 self=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
 . "$(dirname "$self")/../hooks/_lib.sh"
 
+# A path argument names the worktree: work from inside it.
+if [ -n "$1" ] && [ "$1" != "--stale" ]; then
+  cd "$1" 2>/dev/null || { echo "wt-finish: no such folder: $1" >&2; exit 1; }
+fi
+
 common=$(git rev-parse --path-format=absolute --git-common-dir)
 main_root=$(dirname "$common")
 
@@ -37,8 +42,7 @@ if [ "$1" = "--stale" ]; then
   exit 0
 fi
 
-path=${1:-$(git rev-parse --show-toplevel)}
-path=$(cd "$path" && pwd -P)
+path=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
 [ "$path" != "$(cd "$main_root" && pwd -P)" ] || { echo "wt-finish: $path is the main checkout, not a worktree" >&2; exit 1; }
 
 branch=$(git -C "$path" symbolic-ref --quiet --short HEAD) || { echo "wt-finish: $path has no branch checked out" >&2; exit 1; }
