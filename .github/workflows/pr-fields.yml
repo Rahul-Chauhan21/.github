@@ -1,0 +1,33 @@
+# Reusable check: the PR body fills Evidence, Base, Review and Decisions.
+# Call it from a repo with:
+#   jobs:
+#     fields:
+#       uses: <owner>/.github/.github/workflows/pr-fields.yml@main
+name: PR fields
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evidence, Base, Review and Decisions are filled
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          body=$(printf '%s\n' "$BODY" | tr -d '\r' | sed -e 's/<!--.*-->//g')
+          missing=""
+          for field in Evidence Base Review Decisions; do
+            value=$(printf '%s\n' "$body" \
+              | grep -m1 -E "^[*_]{0,2}${field}:[*_]{0,2}" \
+              | sed -E "s/^[*_]{0,2}${field}:[*_]{0,2}//; s/^[[:space:]]+//; s/[[:space:]]+$//" || true)
+            [ -n "$value" ] || missing="$missing $field"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Fill these lines in the PR description:$missing (see the PR template)"
+            exit 1
+          fi
+          echo "All four fields are filled."

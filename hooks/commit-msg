@@ -1,0 +1,35 @@
+#!/bin/sh
+# Global commit-msg hook: Conventional Commits, `type(scope): lowercase subject`.
+# Scope is optional unless the repo sets: git config hooks.requireScope true
+# Opt a repo out:                         git config hooks.agentChecks false
+. "$(dirname "$0")/_lib.sh"
+
+if hook=$(repo_hook commit-msg); then "$hook" "$@" || exit $?; fi
+checks_enabled || exit 0
+
+subject=$(sed -n '/^[^#]/{p;q;}' "$1")
+case "$subject" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*|"amend! "*) exit 0 ;;
+esac
+
+types='feat|fix|docs|refactor|build|chore|content|test|ci|perf|style|revert'
+if [ "$(git config --bool hooks.requireScope 2>/dev/null)" = "true" ]; then
+  scope='\([a-z0-9._/-]+\)'
+  shape='type(scope): subject'
+else
+  scope='(\([a-z0-9._/-]+\))?'
+  shape='type(scope): subject   (scope optional here)'
+fi
+
+if printf '%s\n' "$subject" | grep -Eq "^($types)$scope!?: [^A-Z[:space:]]"; then
+  exit 0
+fi
+
+cat >&2 <<EOF
+commit-msg: rejected. Use  $shape
+  types:   $(printf '%s' "$types" | tr '|' ' ')
+  subject: imperative, starts lowercase
+  got:     $subject
+Fix the message and commit again. Do not bypass with --no-verify.
+EOF
+exit 1

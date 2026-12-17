@@ -1,0 +1,23 @@
+#!/bin/sh
+# wt-start <branch> [remote]
+# New worktree on a new branch, cut from the freshest <remote>/<default branch>.
+# Prints the worktree path on stdout; everything else goes to stderr.
+# Worktrees live under $WT_ROOT (default ~/.worktrees/<repo>/<branch>).
+set -e
+self=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
+. "$(dirname "$self")/../hooks/_lib.sh"
+
+[ -n "$1" ] || { echo "usage: wt-start <branch> [remote]" >&2; exit 2; }
+branch=$1
+remote=${2:-origin}
+
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+repo=$(basename "$(dirname "$common")")
+base=$(default_branch "$remote") || { echo "wt-start: no default branch found on $remote" >&2; exit 1; }
+
+git fetch --quiet "$remote" "$base"
+dir="${WT_ROOT:-$HOME/.worktrees}/$repo/$(printf '%s' "$branch" | tr '/' '-')"
+
+git worktree add --no-track -b "$branch" "$dir" "$remote/$base" >&2
+echo "wt-start: $branch from $remote/$base @ $(git rev-parse --short "$remote/$base")  (Base: for the PR)" >&2
+printf '%s\n' "$dir"

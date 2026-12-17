@@ -1,0 +1,45 @@
+#!/bin/sh
+# Global pre-push hook.
+#  1. A pushed branch must contain the latest <remote>/<default branch> (rebase first).
+#  2. The default branch is never rewritten (no force-push).
+# Opt a repo out: git config hooks.agentChecks false
+. "$(dirname "$0")/_lib.sh"
+
+input=$(cat)
+if hook=$(repo_hook pre-push); then
+  printf '%s\n' "$input" | "$hook" "$@" || exit $?
+fi
+checks_enabled || exit 0
+
+remote=$1
+base=$(default_branch "$remote") || exit 0
+if ! git fetch --quiet "$remote" "$base" 2>/dev/null; then
+  echo "pre-push: could not fetch $remote/$base; checking against the last fetched copy" >&2
+fi
+upstream="refs/remotes/$remote/$base"
+
+printf '%s\n' "$input" | {
+  status=0
+  while read -r lref lsha rref rsha; do
+    [ -n "$lref" ] || continue
+    case "$lsha" in *[!0]*) ;; *) continue ;; esac   # branch deletion
+    case "$lref" in refs/tags/*) continue ;; esac
+
+    if [ "$rref" = "refs/heads/$base" ]; then
+      case "$rsha" in
+        *[!0]*)
+          if ! git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
+            echo "pre-push: refusing to rewrite $remote/$base (force-push). Push a branch and open a PR." >&2
+            status=1
+          fi ;;
+      esac
+      continue
+    fi
+
+    if ! git merge-base --is-ancestor "$upstream" "$lsha" 2>/dev/null; then
+      echo "pre-push: ${lref#refs/heads/} is behind $remote/$base. Run: git rebase $remote/$base  (then push again)" >&2
+      status=1
+    fi
+  done
+  exit $status
+}

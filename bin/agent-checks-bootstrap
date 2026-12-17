@@ -1,0 +1,30 @@
+#!/bin/sh
+# agent-checks-bootstrap [--scope]
+# Run inside a repo. Adds the 6-line workflow that calls the shared "PR fields" check,
+# and with --scope makes the commit-msg hook require a scope in this repo.
+# Writes files only; commit and open a PR yourself.
+set -e
+self=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
+root=$(cd "$(dirname "$self")/.." && pwd)
+
+owner=$(git -C "$root" remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]([^/]+)/.*$#\1#')
+[ -n "$owner" ] || { echo "agent-checks-bootstrap: cannot tell the GitHub owner from $root" >&2; exit 1; }
+
+top=$(git rev-parse --show-toplevel)
+file="$top/.github/workflows/pr-fields.yml"
+mkdir -p "$(dirname "$file")"
+cat > "$file" <<EOF
+name: PR fields
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+jobs:
+  fields:
+    uses: $owner/.github/.github/workflows/pr-fields.yml@main
+EOF
+echo "wrote ${file#"$top"/}"
+
+if [ "$1" = "--scope" ]; then
+  git config hooks.requireScope true
+  echo "set hooks.requireScope true for $(basename "$top")"
+fi
