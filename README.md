@@ -8,7 +8,7 @@ This repository holds checks that apply to every repository of this account, whi
 | `.github/workflows/pr-fields.yml` | Reusable check that fails a PR when one of those lines is empty | Repos that call it (see below) |
 | `hooks/commit-msg` | Rejects a subject that is not `type(scope): lowercase subject` | Every repo on a machine that ran `install.sh` |
 | `hooks/pre-push` | Rejects pushing a branch that is behind the default branch, and any rewrite of the default branch | Every repo on a machine that ran `install.sh` |
-| `bin/wt-start`, `bin/wt-finish` | Start a worktree from the fresh default branch; remove it and its branch once the PR is merged | Any repo |
+| `bin/wt-start`, `bin/wt-finish` | Start a worktree from the fresh default branch; remove it and its branch once all its commits are in a merged PR | Any repo |
 | `agent-workflow.md` | The same short workflow block for each agent's global instructions | Claude, Codex, Gemini |
 
 ## Install on a machine
@@ -34,7 +34,13 @@ git config hooks.agentChecks false   # turn both hooks off in this repo
 git config hooks.requireScope true   # require type(scope): in this repo
 ```
 
-A repo's own hooks in `.git/hooks` still run first.
+A repo's own hooks in `.git/hooks` still run: `commit-msg` and `pre-push` before the global check, the others through `hooks/_passthrough`. Not passed through: `push-to-checkout`, `proc-receive`, `reference-transaction` and `post-index-change`.
+
+## Test
+
+```bash
+test/run.sh
+```
 
 ## Undo
 

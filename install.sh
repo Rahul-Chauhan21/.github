@@ -7,7 +7,7 @@
 set -e
 root=$(cd "$(dirname "$0")" && pwd)
 
-chmod +x "$root"/hooks/commit-msg "$root"/hooks/pre-push "$root"/bin/*
+chmod +x "$root"/hooks/commit-msg "$root"/hooks/pre-push "$root"/hooks/_passthrough "$root"/bin/*
 
 current=$(git config --global core.hooksPath || true)
 if [ -n "$current" ] && [ "$current" != "$root/hooks" ]; then
