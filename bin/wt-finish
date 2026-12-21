@@ -4,7 +4,7 @@
 # wt-finish --stale  List worktrees whose PR is merged (nothing is removed).
 #
 # Stops without removing anything if the worktree has uncommitted changes,
-# or the PR is not merged.
+# the PR is not merged, or the branch has commits the merged PR does not.
 set -e
 self=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
 . "$(dirname "$self")/../hooks/_lib.sh"
@@ -17,16 +17,25 @@ fi
 common=$(git rev-parse --path-format=absolute --git-common-dir)
 main_root=$(dirname "$common")
 
-# merged <branch>: the branch's PR is merged (works for squash merges via gh),
-# or, without gh, the branch is already inside the default branch.
+# merged <branch>: every commit on the local branch is part of a merged PR (works for
+# squash merges via gh). A merged PR with the same branch name is not enough: commits
+# made after the merge, or a reused name, would be lost.
+# Without a matching PR, or without gh: the branch has commits of its own and they are
+# all in the default branch.
 merged() {
-  if command -v gh >/dev/null 2>&1; then
-    n=$(cd "$main_root" && gh pr list --head "$1" --state merged --json number --jq length 2>/dev/null || echo 0)
-    [ "${n:-0}" -gt 0 ] && return 0
+  if heads=$(cd "$main_root" && gh pr list --head "$1" --state merged --json headRefOid --jq '.[].headRefOid' 2>/dev/null); then
+    for h in $heads; do
+      git -C "$main_root" cat-file -e "$h^{commit}" 2>/dev/null ||
+        git -C "$main_root" fetch --quiet origin "$h" 2>/dev/null || continue
+      git -C "$main_root" merge-base --is-ancestor "refs/heads/$1" "$h" 2>/dev/null && return 0
+    done
   fi
+  # A new branch, or one that only pulled, is in the default branch too, but nothing was merged.
+  git -C "$main_root" log -g --format=%gs "refs/heads/$1" -- 2>/dev/null |
+    grep -Eq '^(commit|cherry-pick|am|revert)' || return 1
   base=$(default_branch origin) || return 1
   git -C "$main_root" fetch --quiet origin "$base" 2>/dev/null || true
-  git -C "$main_root" merge-base --is-ancestor "$1" "origin/$base" 2>/dev/null
+  git -C "$main_root" merge-base --is-ancestor "refs/heads/$1" "refs/remotes/origin/$base" 2>/dev/null
 }
 
 worktrees() {  # path<TAB>branch for every linked worktree
@@ -52,7 +61,7 @@ if [ -n "$(git -C "$path" status --porcelain)" ]; then
   exit 1
 fi
 if ! merged "$branch"; then
-  echo "wt-finish: the PR for $branch is not merged. Nothing removed." >&2
+  echo "wt-finish: $branch has no merged PR, or has commits the merged PR does not. Nothing removed." >&2
   exit 1
 fi
 

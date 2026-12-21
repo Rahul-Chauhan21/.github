@@ -1,0 +1,8 @@
+# core.hooksPath hides every hook in a repo's own .git/hooks. The hooks that source this
+# file have no global check; they only run the repo's own hook of the same name.
+# They are real files, not links: a tool that writes one must not overwrite them all.
+# Left out on purpose: push-to-checkout and proc-receive (having one changes what git does),
+# reference-transaction and post-index-change (they run many times per command).
+. "$(dirname "$0")/_lib.sh"
+hook=$(repo_hook "$(basename "$0")") || exit 0
+exec "$hook" "$@"
