@@ -1,1 +1,2 @@
-_passthrough
+#!/bin/sh
+. "$(dirname "$0")/_passthrough"

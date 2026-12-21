@@ -7,6 +7,8 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/guardrails.XXXXXX") || exit 1
 T=$(cd "$T" && pwd -P)
 trap 'rm -rf "${T:?}"' EXIT
 
+# Run from a git hook, git would point these at the real repo.
+unset $(git rev-parse --local-env-vars)
 export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
 git config --global user.name test
 git config --global user.email test@example.invalid
@@ -73,6 +75,12 @@ tree feat/fresh fresh
 check "stale skips a new worktree with no PR" not listed feat/fresh
 finish "$T/fresh"; check "new worktree with no PR: kept" kept feat/fresh fresh
 
+git commit -q --allow-empty -m "chore: more"; git push -q origin main
+git -C "$T/fresh" merge -q --ff-only origin/main
+check "stale skips a new worktree that only pulled" not listed feat/fresh
+tree docs/direct direct; commit direct "docs: a"; git -C "$T/direct" push -q origin HEAD:main
+finish "$T/direct"; check "pushed straight to main, no PR: removed" gone docs/direct direct
+
 GH_EXIT=1
 check "gh failing: stale skips a new worktree" not listed feat/fresh
 tree feat/nogh nogh; commit nogh "feat: a"
@@ -108,6 +116,9 @@ hook commit-msg 'exit 1'
 check "failing repo commit-msg blocks" not quiet git commit --allow-empty -m "chore: c"
 rm .git/hooks/commit-msg
 check "bad subject is rejected" not quiet git commit --allow-empty -m "Bad subject"
+
+check "no hook is a symlink" test -z "$(find "$root/hooks" -type l)"
+check "every hook is executable" test -z "$(find "$root/hooks" -type f ! -name '_*' ! -perm -u+x)"
 
 echo; echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]
